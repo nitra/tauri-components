@@ -1,6 +1,6 @@
 // Перевірка оновлень із показом змін між поточною й новою версією.
-// Як useUpdater() (перевірка через 3 с після старту й щогодини, у локальній збірці — вимкнено),
-// але діалог показує секції CHANGELOG за всі версії з (поточна; нова] з changelog.json в artifact
+// Перевірка через 3 с після старту й щогодини; у локальній збірці вимкнена.
+// Діалог показує секції CHANGELOG за всі версії з (поточна; нова] з changelog.json в artifact
 // (його публікує scripts/publish-artifact.sh цього пакета). Потрібна tauri-команда `is_dev_build` — див. app-version.js.
 import { getVersion } from '@tauri-apps/api/app'
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http'
