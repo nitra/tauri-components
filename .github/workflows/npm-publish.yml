@@ -30,7 +30,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24' # includes npm@11.6.0
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Configure git identity + push auth
         # persist-credentials лишається false (ga-rule, безпека): checkout не зберігає токен.
