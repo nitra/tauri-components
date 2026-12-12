@@ -12,13 +12,14 @@
  * @param {boolean} [params.allowTerminal] grant terminal/*
  * @returns {Promise<{sessionKey: string, agentKind: string}>} session handle
  */
-export function createAcpSession({ agentKind, tier, cwd, mcpBridgeUrl, allowFs, allowTerminal }: {
+export function createAcpSession({ agentKind, tier, cwd, mcpBridgeUrl, allowFs, allowTerminal, isolatedWorkspace }: {
     agentKind: string;
     tier?: string;
     cwd: string;
     mcpBridgeUrl?: string;
     allowFs?: boolean;
     allowTerminal?: boolean;
+    isolatedWorkspace?: boolean;
 }): Promise<{
     sessionKey: string;
     agentKind: string;

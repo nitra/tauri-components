@@ -172,4 +172,88 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         assert!(standalone_workspace(&root.path().join("missing")).is_err());
     }
+
+    #[tokio::test]
+    async fn two_turns_stream_and_reuse_one_session() {
+        let root = tempfile::tempdir().unwrap();
+        let cwd = root.path().join("work");
+        std::fs::create_dir(&cwd).unwrap();
+        let script = root.path().join("agent.py");
+        let trace = root.path().join("trace.jsonl");
+        std::fs::write(&script, r#"import json, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    with open(sys.argv[1], 'a') as f: f.write(line)
+    method = m.get('method'); rid = m.get('id')
+    if method == 'initialize':
+        print(json.dumps({'jsonrpc':'2.0','id':rid,'result':{'protocolVersion':1,'agentCapabilities':{},'authMethods':[]}}), flush=True)
+    elif method == 'session/new':
+        print(json.dumps({'jsonrpc':'2.0','id':rid,'result':{'sessionId':'session'}}), flush=True)
+    elif method == 'session/prompt':
+        print(json.dumps({'jsonrpc':'2.0','method':'session/update','params':{'sessionId':'session','update':{'sessionUpdate':'agent_message_chunk','content':{'type':'text','text':'hello'}}}}), flush=True)
+        print(json.dumps({'jsonrpc':'2.0','id':rid,'result':{'stopReason':'end_turn'}}), flush=True)
+"#).unwrap();
+        let mut config = Config::default();
+        config.acp.primary = Some("codex".into());
+        config.acp.commands.insert(
+            "codex".into(),
+            vec![
+                "python3".into(),
+                "-u".into(),
+                script.display().to_string(),
+                trace.display().to_string(),
+            ],
+        );
+        config.acp.models.insert(
+            "codex".into(),
+            [("medium".to_owned(), "fake-model".to_owned())].into(),
+        );
+        let mut conversation =
+            Conversation::with_config(&cwd, Level::Medium, config, root.path().join("state"))
+                .unwrap();
+        let (_stop, mut receiver) = watch::channel(false);
+        for question in ["first", "second"] {
+            let mut chunks = String::new();
+            let outcome = tokio::time::timeout(
+                std::time::Duration::from_secs(30),
+                conversation.turn(
+                    question,
+                    SessionOptions::default(),
+                    &mut receiver,
+                    |event| {
+                        if let Some(text) = event
+                            .pointer("/update/content/text")
+                            .and_then(Value::as_str)
+                        {
+                            chunks.push_str(text);
+                        }
+                    },
+                ),
+            )
+            .await
+            .unwrap()
+            .unwrap();
+            assert_eq!(outcome.status, "completed");
+            assert_eq!(chunks, "hello");
+        }
+        conversation.close().await;
+        let requests: Vec<Value> = std::fs::read_to_string(trace)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(
+            requests
+                .iter()
+                .filter(|value| value["method"] == "session/new")
+                .count(),
+            1
+        );
+        let prompts: Vec<_> = requests
+            .iter()
+            .filter(|value| value["method"] == "session/prompt")
+            .collect();
+        assert_eq!(prompts.len(), 2);
+        assert!(prompts[1].to_string().contains("second"));
+    }
 }

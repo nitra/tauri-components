@@ -15,12 +15,8 @@ tauri-plugin = { version = "2", features = ["build"] }
 tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-uuid = { version = "1", features = ["v4"] }
-# Shared ACP implementation (spec Ф4/T9): spawn, initialize -> session/new
-# handshake, prompt turns, idle-timeout, permission events — the plugin is only
-# a thin Tauri adapter over its session API.
-llm-lib = { git = "https://github.com/nitra/7n-rules.git", tag = "llm-lib-v0.2.3" }
-# Transitional adapter: remove the legacy dependency when ACP commands are switched.
+uuid = { version = "1", features = ["v4", "v7"] }
+# ACP lifecycle, shared config, cascade and journal are owned by llm-lib.
 llm-lib-v06 = { package = "n7n-llm-lib", version = "0.6", registry = "crates-7n", default-features = false, features = ["queue-acp"] }
 # ACP schema types (ClientCapabilities/McpServer/StopReason/…) shared with
 # llm-lib — kept in the same 1.x range so cargo unifies both onto one version.
@@ -32,8 +28,8 @@ rmcp = { version = "2.2.0", features = ["server", "transport-streamable-http-ser
 # TCP listener.
 axum = "0.8"
 tower = "0.5"
-# Needed for our own orchestration (oneshot channels gating session/request_permission
-# and MCP tools/call on a webview round-trip) — the agent-client-protocol crate itself
+# Needed for MCP tools/call orchestration on a webview round-trip and ACP cancellation.
+# The agent-client-protocol crate itself
 # uses async-process/blocking internally and does not require tokio.
 tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "process", "sync"] }
 
