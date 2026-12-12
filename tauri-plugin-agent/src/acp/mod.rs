@@ -10,6 +10,8 @@
 //! calls `acp_respond_permission`, and live [`SessionHandle`]s are kept per
 //! session key for `acp_prompt`/`acp_cancel`.
 
+pub mod native;
+
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
