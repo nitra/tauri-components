@@ -2,8 +2,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
 // ACP session driver: instead of running our own chat-completion loop, we
-// spawn an external ACP agent (cursor/codex/pi — spawn commands live in the
-// Rust presets, `llm-lib`) via the Rust plugin's acp_* commands and stream its
+// run the configured ACP cascade through the Rust plugin's acp_* commands
+// and stream its
 // `session/update` notifications back into a {content, trace, messages,
 // stopped?} shape that acp-kit.js's runAndJournal folds straight into the
 // journal.
@@ -17,21 +17,22 @@ import { listen } from '@tauri-apps/api/event'
 
 /**
  * Spawn an ACP agent subprocess and run its `initialize` + `session/new`
- * handshake. The spawn command, model tiers, and env all live in the Rust
- * presets (`llm-lib`) — the webview only names a kind and a tier.
+ * handshake. The profile and model levels come from the shared `llm.toml`. The agent
+ * starts on the first turn and the session is retained for follow-up turns.
  * Returns a session handle to pass to `runAcpTurn`/`cancelAcpSession`.
  * @param {object} params spawn parameters
- * @param {string} params.agentKind 'cursor'|'codex'|'pi' — resolved against the Rust presets
- * @param {string} [params.tier] model tier 'min'|'avg'|'max' (backend defaults to 'avg')
+ * @param {string} params.agentKind configured primary ACP profile
+ * @param {string} [params.tier] model level 'small'|'medium'|'large' (defaults to 'medium')
  * @param {string} params.cwd session working directory (absolute path)
  * @param {string} [params.mcpBridgeUrl] this app's domain MCP bridge URL (from acpStartMcpBridge), omit for no domain tools
  * @param {boolean} [params.allowFs] grant fs/read_text_file + fs/write_text_file
  * @param {boolean} [params.allowTerminal] grant terminal/*
+ * @param {boolean} [params.isolatedWorkspace] use a dedicated non-Git workspace
  * @returns {Promise<{sessionKey: string, agentKind: string}>} session handle
  */
-export async function createAcpSession({ agentKind, tier, cwd, mcpBridgeUrl, allowFs = false, allowTerminal = false }) {
+export async function createAcpSession({ agentKind, tier, cwd, mcpBridgeUrl, allowFs = false, allowTerminal = false, isolatedWorkspace = false }) {
   const sessionKey = await invoke('plugin:agent|acp_spawn_agent', {
-    args: { kind: agentKind, tier, cwd, mcpBridgeUrl, allowFs, allowTerminal }
+    args: { kind: agentKind, tier, cwd, mcpBridgeUrl, allowFs, allowTerminal, isolatedWorkspace }
   })
   return { sessionKey, agentKind }
 }
@@ -191,7 +192,7 @@ export async function startAcpMcpBridge(catalog) {
 }
 
 /**
- * Read the per-machine default agent kind (`ACP_DEFAULT_AGENT` env var).
+ * Read the primary agent profile from the shared config.
  * @returns {Promise<{defaultAgentKind: string|null}>} config
  */
 export function acpConfig() {

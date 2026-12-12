@@ -4,34 +4,23 @@ import { createAcpAgentKit } from '../core/acp-kit.js'
 import { createTauriJournalStore } from './journal-store-tauri.js'
 import { tauriTransport } from './transports.js'
 
-// In-app ACP agent gateway — the sole agent composable. Binds an app's
-// catalog to createAcpAgentKit and resolves two independent defaults:
-//
-// - which AGENT (cursor/codex/pi) — per-machine, from `ACP_DEFAULT_AGENT`
-//   (via `acp_config()`), since different developers have different CLIs
-//   installed; the human can still override `agentKind.value` in the UI.
-// - which MODEL — the min/avg/max tier abstraction. Both the kind list and
-//   each kind's tiers (ids + UI labels) come from the backend
-//   (`acp_list_tiers`, i.e. the Rust presets in `llm-lib`) — this package
-//   carries zero model knowledge and just renders what the backend returns.
-//   A caller can request a tier per call (`request(intent, { modelTier:
-//   'max' })`); otherwise `defaultTier` applies.
-//
-// The domain MCP bridge is started once (`loadEnv()`) and its URL is reused
-// for every spawned session.
+// In-app ACP gateway. The primary profile, cascade and model levels come
+// from the shared llm.toml through the Rust backend. The MCP bridge remains
+// available to the configured agent for this application's domain tools.
 
-const DEFAULT_TIER = 'avg'
+const DEFAULT_TIER = 'medium'
 
 /**
  * @param {object} config gateway config
  * @param {object[]} config.catalog app tool catalog (required — passed to the domain MCP bridge)
- * @param {string} [config.defaultTier] fallback modelTier when a request doesn't specify one (default 'avg')
+ * @param {string} [config.defaultTier] fallback modelTier when a request doesn't specify one (default 'medium')
  * @param {string} config.cwd session working directory (absolute path)
+ * @param {boolean} [config.isolatedWorkspace] use a dedicated non-Git workspace
  * @param {Record<string, number>} [config.actorTiers] max executable tier rank per actor kind
  * @param {(tool: object, input: object) => unknown} [config.transport] tool transport (default Tauri invoke)
  * @returns {object} in-app ACP agent gateway
  */
-export function useAcpAgent({ catalog, defaultTier = DEFAULT_TIER, cwd, actorTiers, transport = tauriTransport } = {}) {
+export function useAcpAgent({ catalog, defaultTier = DEFAULT_TIER, cwd, isolatedWorkspace = false, actorTiers, transport = tauriTransport } = {}) {
   const presets = ref({})
   const defaultAgentKind = ref(null)
   const agentKind = ref(null)
@@ -50,8 +39,7 @@ export function useAcpAgent({ catalog, defaultTier = DEFAULT_TIER, cwd, actorTie
   })
 
   /**
-   * Fetch the agent/tier presets from the backend (`acp_list_tiers`), read
-   * the per-machine default agent (`ACP_DEFAULT_AGENT`), and start the domain
+   * Fetch the configured primary profile and model levels, and start the domain
    * MCP bridge. Call once before the first `request()`. No-op-safe outside
    * Tauri (tests / web): presets stay empty and the MCP bridge unset.
    * @returns {Promise<void>} resolves once defaults are resolved
@@ -83,7 +71,7 @@ export function useAcpAgent({ catalog, defaultTier = DEFAULT_TIER, cwd, actorTie
 
   /**
    * Build `createAcpSession` args for the currently selected agent + tier —
-   * just names; the backend resolves them against the Rust presets.
+   * just names; the backend resolves them from the shared config.
    * @returns {object} spawn args
    */
   function resolveSpawnArgs() {
@@ -94,6 +82,7 @@ export function useAcpAgent({ catalog, defaultTier = DEFAULT_TIER, cwd, actorTie
       agentKind: agentKind.value,
       tier: modelTier.value || undefined,
       cwd,
+      isolatedWorkspace,
       mcpBridgeUrl: mcpBridgeUrl.value ?? undefined
     }
   }

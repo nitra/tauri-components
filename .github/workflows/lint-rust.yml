@@ -31,7 +31,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: '1.99.0'
+          toolchain: '1.100.0'
           components: rustfmt, clippy
 
       # clippy компілює tauri-plugin-agent, якому на Linux потрібні системні -dev
@@ -54,4 +54,4 @@ jobs:
       - name: Test plugin crates
         run: >-
           cargo test -p plugin-manifest -p plugin-permissions -p plugin-package
-          -p plugin-runtime -p plugin-mail --all-targets
+          -p plugin-runtime -p plugin-mail -p tauri-plugin-agent --all-targets
